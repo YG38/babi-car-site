@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 
 interface Car {
   id: string;
@@ -25,6 +25,22 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [lightbox, setLightbox] = useState<{ images: string[]; index: number; title: string } | null>(null);
+  const touchX = useRef<number | null>(null);
+
+  const lightboxStep = (dir: 1 | -1) =>
+    setLightbox((lb) =>
+      lb ? { ...lb, index: (lb.index + dir + lb.images.length) % lb.images.length } : lb
+    );
+
+  const onTouchStart = (e: TouchEvent) => {
+    touchX.current = e.touches[0].clientX;
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    if (touchX.current === null || !lightbox || lightbox.images.length < 2) return;
+    const dx = e.changedTouches[0].clientX - touchX.current;
+    touchX.current = null;
+    if (Math.abs(dx) > 40) lightboxStep(dx < 0 ? 1 : -1);
+  };
 
   useEffect(() => {
     fetch(`${API_URL}/api/cars`)
@@ -168,7 +184,12 @@ export default function App() {
       </section>
 
       {lightbox && (
-        <div className="lightbox" onClick={() => setLightbox(null)}>
+        <div
+          className="lightbox"
+          onClick={() => setLightbox(null)}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+        >
           <button className="lightbox-close" onClick={() => setLightbox(null)} aria-label="Close">
             ✕
           </button>
@@ -177,9 +198,7 @@ export default function App() {
               className="lightbox-nav prev"
               onClick={(e) => {
                 e.stopPropagation();
-                setLightbox((lb) =>
-                  lb ? { ...lb, index: (lb.index - 1 + lb.images.length) % lb.images.length } : lb
-                );
+                lightboxStep(-1);
               }}
             >
               ‹
@@ -196,9 +215,7 @@ export default function App() {
               className="lightbox-nav next"
               onClick={(e) => {
                 e.stopPropagation();
-                setLightbox((lb) =>
-                  lb ? { ...lb, index: (lb.index + 1) % lb.images.length } : lb
-                );
+                lightboxStep(1);
               }}
             >
               ›
