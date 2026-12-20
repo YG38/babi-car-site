@@ -6,6 +6,8 @@ interface Car {
   description: string;
   price?: string;
   imageUrl?: string;
+  images?: string[];
+  videoUrl?: string;
   postUrl: string;
   postedAt?: string;
 }
@@ -47,10 +49,21 @@ export default function App() {
         )}
         {cars.map((car) => (
           <article className="card" key={car.id}>
-            {car.imageUrl && (
+            {car.videoUrl ? (
+              <video className="card-media" src={car.videoUrl} controls preload="metadata" />
+            ) : car.imageUrl ? (
               <a href={car.postUrl} target="_blank" rel="noreferrer">
-                <img src={car.imageUrl} alt={car.title} loading="lazy" />
+                <img className="card-media" src={car.imageUrl} alt={car.title} loading="lazy" />
               </a>
+            ) : null}
+            {car.images && car.images.length > 1 && (
+              <div className="thumbs">
+                {car.images.slice(1).map((src, i) => (
+                  <a key={i} href={src} target="_blank" rel="noreferrer">
+                    <img src={src} alt={`${car.title} ${i + 2}`} loading="lazy" />
+                  </a>
+                ))}
+              </div>
             )}
             <div className="card-body">
               <h2>{car.title}</h2>

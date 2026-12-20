@@ -61,11 +61,31 @@ body {
   flex-direction: column;
 }
 
-.card img {
+.card-media {
   width: 100%;
   height: 200px;
   object-fit: cover;
   display: block;
+  background: #0f172a;
+}
+
+.thumbs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.5rem 1rem;
+}
+
+.thumbs img {
+  height: 56px;
+  width: 56px;
+  object-fit: cover;
+  border-radius: 0.4rem;
+  flex-shrink: 0;
+}
+
+.thumbs a:hover img {
+  opacity: 0.8;
 }
 
 .card-body {

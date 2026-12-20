@@ -62,18 +62,45 @@ export async function fetchCars(): Promise<Car[]> {
     const $el = $(el);
     const postId = $el.attr("data-post") || "";
     const text = $el.find(".tgme_widget_message_text").text().trim();
-    const img = $el.find(".tgme_widget_message_photo_wrap img").first().attr("src");
+    // Telegram preview renders photos as CSS background-image on the wrap, not <img>
+    const images = $el
+      .find(".tgme_widget_message_photo_wrap")
+      .map((_, wrap) => {
+        const style = $(wrap).attr("style") || "";
+        const bg = style.match(/url\(['"]?([^'")]+)/);
+        if (bg) return bg[1];
+        return $(wrap).find("img").first().attr("src");
+      })
+      .get()
+      .filter((src): src is string => Boolean(src));
+    const videoWrap = $el.find(".tgme_widget_message_video").first();
+    const videoEl = videoWrap.find("video").first();
+    const videoUrl =
+      videoEl.find("source").first().attr("src") ||
+      videoEl.attr("src") ||
+      $el.find(".tgme_widget_message_video_file").first().attr("href") ||
+      undefined;
+    if (images.length === 0 && videoWrap.length) {
+      const poster = videoEl.attr("poster");
+      const style = videoWrap.attr("style") || "";
+      const bg = style.match(/url\(['"]?([^'")]+)/);
+      const thumb = poster || (bg && bg[1]);
+      if (thumb) images.push(thumb);
+    }
+    const uniqueImages = [...new Set(images)];
     const date = $el.find("time").attr("datetime");
 
     // Skip service messages / empty posts
-    if (!text && !img) return;
+    if (!text && uniqueImages.length === 0 && !videoUrl) return;
 
     cars.push({
       id: postId || String(cars.length),
       title: extractTitle(text),
       description: text.slice(0, 500),
       price: extractPrice(text),
-      imageUrl: img || undefined,
+      imageUrl: uniqueImages[0],
+      images: uniqueImages.length > 1 ? uniqueImages : undefined,
+      videoUrl,
       postUrl: `https://t.me/${CHANNEL}/${postId.split("/").pop() || ""}`,
       postedAt: date || undefined,
     });
