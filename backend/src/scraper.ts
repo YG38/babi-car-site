@@ -7,9 +7,29 @@ const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 let cache: { cars: Car[]; fetchedAt: number } | null = null;
 
+const CURRENCY = String.raw`(?:\$|₪|USD|NIS|ETB|Birr|BR|ብር)`;
+const AMOUNT = String.raw`([\d,]+(?:\.\d+)?)`;
+const PRICE_PATTERNS: { re: RegExp; keyword: boolean }[] = [
+  { re: new RegExp(`${CURRENCY}\\s*${AMOUNT}`, "i"), keyword: false },
+  { re: new RegExp(`${AMOUNT}\\s*${CURRENCY}`, "i"), keyword: false },
+  {
+    re: new RegExp(`(?:price|cash|total)\\s*[:\\-–]?\\s*${AMOUNT}\\s*(${CURRENCY})?`, "i"),
+    keyword: true,
+  },
+];
+
 function extractPrice(text: string): string | undefined {
-  const match = text.match(/(?:\$|₪|USD|NIS|ש"ח)\s?[\d,]+(?:\.\d+)?|[\d,]+(?:\.\d+)?\s?(?:\$|₪|USD|NIS|ש"ח)/i);
-  return match ? match[0].trim() : undefined;
+  for (const { re, keyword } of PRICE_PATTERNS) {
+    const match = text.match(re);
+    if (!match) continue;
+    // Skip phone-number-like values (9+ digits with no separators)
+    if (match[1].replace(/\D/g, "").length >= 9) continue;
+    if (!keyword) return match[0].trim();
+    // Keyword match without explicit currency — this channel prices in Birr
+    const currency = match[2] ? ` ${match[2].trim()}` : " Birr";
+    return `${match[1].trim()}${currency}`;
+  }
+  return undefined;
 }
 
 function extractTitle(text: string): string {
