@@ -41,26 +41,18 @@ function extractTitle(text: string): string {
   return lines[0]?.slice(0, 120) || "Car for sale";
 }
 
-export async function fetchCars(): Promise<Car[]> {
-  if (cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS) {
-    return cache.cars;
-  }
+const MAX_PAGES = 20; // ~20 posts per page → up to ~400 listings
 
-  const url = `https://t.me/s/${CHANNEL}`;
-  const { data } = await axios.get<string>(url, {
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-    },
-    timeout: 15000,
-  });
-
-  const $ = cheerio.load(data);
+function parsePage(html: string): { cars: Car[]; oldestId: number | null } {
+  const $ = cheerio.load(html);
   const cars: Car[] = [];
+  let oldestId: number | null = null;
 
   $(".tgme_widget_message").each((_, el) => {
     const $el = $(el);
     const postId = $el.attr("data-post") || "";
+    const numId = parseInt(postId.split("/").pop() || "", 10);
+    if (!isNaN(numId) && (oldestId === null || numId < oldestId)) oldestId = numId;
     const text = $el.find(".tgme_widget_message_text").text().trim();
     // Telegram preview renders photos as CSS background-image on the wrap, not <img>
     const images = $el
@@ -105,6 +97,46 @@ export async function fetchCars(): Promise<Car[]> {
       postedAt: date || undefined,
     });
   });
+
+  return { cars, oldestId };
+}
+
+async function fetchPage(before?: number): Promise<string> {
+  const url = `https://t.me/s/${CHANNEL}${before ? `?before=${before}` : ""}`;
+  const { data } = await axios.get<string>(url, {
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    },
+    timeout: 15000,
+  });
+  return data;
+}
+
+export async function fetchCars(): Promise<Car[]> {
+  if (cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS) {
+    return cache.cars;
+  }
+
+  const cars: Car[] = [];
+  const seen = new Set<string>();
+  let before: number | undefined;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    if (page > 0) await new Promise((r) => setTimeout(r, 300));
+    const { cars: pageCars, oldestId } = parsePage(await fetchPage(before));
+    let added = 0;
+    for (const car of pageCars) {
+      if (!seen.has(car.id)) {
+        seen.add(car.id);
+        cars.push(car);
+        added++;
+      }
+    }
+    // Stop when a page yields nothing new or there's no older cursor
+    if (added === 0 || oldestId === null) break;
+    before = oldestId;
+  }
 
   // Newest posts first (Telegram preview renders oldest -> newest)
   cars.reverse();
